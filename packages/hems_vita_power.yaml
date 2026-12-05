@@ -1,0 +1,360 @@
+# HEMS voor de AlphaESS VitaPower 3600 AC.
+#
+# Helpers, template-sensoren en planningsautomation voor de Pyscript-code in
+# /config/pyscript (hems_planner.py, hems_realtime.py). De Modbus-hub
+# "modbuspvsystem" staat in packages/integration_alpha_ess.yaml.
+#
+# Tekenconventie: batterij + = ontladen, - = laden; P1 + = import, - = export.
+
+input_select:
+  hems_systeemmodus:
+    name: HEMS systeemmodus
+    icon: mdi:home-battery
+    # Eerste optie is de startwaarde van een nieuw helper: HEMS begint dus uit.
+    options:
+      - "Uit (AlphaESS Default)"
+      - "Auto (HEMS)"
+      - "Forceer Nul-op-de-Meter"
+      - "Forceer Laden"
+      - "Hold / Pauze"
+      - "Handmatig laden"
+
+  # Monitoring: HEMS rekent en toont wat het zou doen, maar schrijft niets naar de batterij.
+  # Productie: HEMS stuurt de batterij daadwerkelijk aan via Modbus.
+  # Eerste optie is de startwaarde: een nieuw helper begint dus in Monitoring.
+  hems_bedrijfsmodus:
+    name: HEMS bedrijfsmodus
+    icon: mdi:shield-check
+    options:
+      - Monitoring
+      - Productie
+
+  # Modellen voor de planner via OpenRouter. Knop "Ververs modellenlijst" op het dashboard
+  # haalt de lijst opnieuw op: kleine, capabele modellen binnen 0,5x-2,5x van de prijs van
+  # Haiku 5.5 (standaard), gesorteerd van goedkoop naar duur.
+  hems_openrouter_model:
+    name: HEMS OpenRouter-model
+    icon: mdi:robot-outline
+    options:
+      - deepseek/deepseek-v4-flash-0731
+      - openai/gpt-5-nano
+      - google/gemini-2.5-flash-lite
+      - deepseek/deepseek-v4.1-flash
+      - anthropic/claude-haiku-5.5
+      - openai/gpt-6-luna
+      - qwen/qwen3.8-flash
+      - deepseek/deepseek-v3.2
+      - mistralai/mistral-small-2603
+      - qwen/qwen3-235b-a22b-2507
+      - qwen/qwen3.5-35b-a3b
+      - qwen/qwen3.6-flash
+      - openai/gpt-5.6-luna
+      - openai/gpt-5.4-nano
+
+input_number:
+  hems_min_soc:
+    name: HEMS minimaal SoC-reservaat
+    min: 5
+    max: 50
+    step: 1
+    unit_of_measurement: "%"
+    icon: mdi:battery-low
+    mode: slider
+
+  hems_max_soc:
+    name: HEMS maximaal SoC-doel
+    min: 50
+    max: 100
+    step: 1
+    unit_of_measurement: "%"
+    icon: mdi:battery-high
+    mode: slider
+
+  hems_max_vermogen:
+    name: HEMS maximaal laad-/ontlaadvermogen
+    min: 500
+    max: 3600
+    step: 100
+    unit_of_measurement: W
+    icon: mdi:flash
+    mode: slider
+
+  hems_verbruik_nacht:
+    name: HEMS gemiddeld nachtverbruik (23:00-07:00)
+    min: 100
+    max: 2000
+    step: 50
+    unit_of_measurement: W
+    icon: mdi:weather-night
+    mode: box
+
+  hems_verbruik_dag:
+    name: HEMS gemiddeld dagverbruik (07:00-23:00)
+    min: 100
+    max: 3000
+    step: 50
+    unit_of_measurement: W
+    icon: mdi:weather-sunny
+    mode: box
+
+  hems_handmatig_vermogen:
+    name: HEMS handmatig laadvermogen
+    min: 0
+    max: 3600
+    step: 100
+    unit_of_measurement: W
+    icon: mdi:battery-charging-high
+    mode: slider
+
+  hems_handmatig_duur:
+    name: HEMS handmatig laden maximale duur
+    min: 1
+    max: 120
+    step: 1
+    unit_of_measurement: min
+    icon: mdi:timer-outline
+    mode: slider
+
+  hems_stookgrens:
+    name: HEMS stookgrens buitentemperatuur
+    min: 8
+    max: 20
+    step: 1
+    unit_of_measurement: "°C"
+    icon: mdi:thermometer-low
+    mode: slider
+
+  hems_verwarming_w_per_graad:
+    name: HEMS extra verbruik per graad onder de stookgrens (terugval)
+    min: 0
+    max: 150
+    step: 5
+    unit_of_measurement: W
+    icon: mdi:heat-pump
+    mode: slider
+
+  hems_terugleverfactor:
+    name: HEMS terugleverwaarde (fractie van de inkoopprijs)
+    min: 0
+    max: 1
+    step: 0.05
+    icon: mdi:transmission-tower-export
+    mode: box
+
+input_boolean:
+  hems_ai_planner_actief:
+    name: HEMS AI-planner (OpenRouter) gebruiken
+    icon: mdi:robot-outline
+
+  hems_net_ontladen_toestaan:
+    name: HEMS ontladen naar het net toestaan
+    icon: mdi:transmission-tower-export
+
+  hems_weer_gebruiken:
+    name: HEMS weersvoorspelling (Buienradar) gebruiken
+    icon: mdi:weather-snowy
+
+script:
+  hems_standaardwaarden:
+    alias: HEMS standaardwaarden instellen
+    icon: mdi:cog-refresh
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_min_soc
+        data:
+          value: 15
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_max_soc
+        data:
+          value: 95
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_max_vermogen
+        data:
+          value: 3600
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_verbruik_nacht
+        data:
+          value: 450
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_verbruik_dag
+        data:
+          value: 700
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_terugleverfactor
+        data:
+          value: 0.6
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_stookgrens
+        data:
+          value: 15
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_verwarming_w_per_graad
+        data:
+          value: 30
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.hems_openrouter_model
+        data:
+          option: "anthropic/claude-haiku-5.5"
+
+  # Handmatig laden om de aansturing te testen. Werkt alleen in bedrijfsmodus Productie
+  # en stopt vanzelf bij het maximale SoC of na de ingestelde duur.
+  hems_handmatig_laden:
+    alias: HEMS handmatig laden starten
+    icon: mdi:battery-charging-high
+    sequence:
+      - if:
+          - condition: state
+            entity_id: input_select.hems_bedrijfsmodus
+            state: Productie
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.hems_systeemmodus
+            data:
+              option: Handmatig laden
+        else:
+          - action: persistent_notification.create
+            data:
+              title: HEMS handmatig laden
+              message: Zet de bedrijfsmodus eerst op Productie, anders wordt er niets naar de batterij geschreven.
+
+  hems_handmatig_preset:
+    alias: HEMS handmatig laden met vast vermogen
+    icon: mdi:battery-charging-high
+    fields:
+      watt:
+        name: Vermogen
+        description: Laadvermogen in watt (0-3600)
+        example: 1000
+        selector:
+          number:
+            min: 0
+            max: 3600
+            step: 100
+            unit_of_measurement: W
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hems_handmatig_vermogen
+        data:
+          value: "{{ [0, [watt | float(0), 3600] | min] | max }}"
+      - action: script.hems_handmatig_laden
+
+  hems_handmatig_stop:
+    alias: HEMS handmatig laden stoppen
+    icon: mdi:stop-circle-outline
+    sequence:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.hems_systeemmodus
+        data:
+          option: Auto (HEMS)
+
+template:
+  - sensor:
+      - name: HEMS PV-vermogen
+        unique_id: hems_pv_vermogen
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        availability: "{{ has_value('sensor.envoy_122041077593_current_power_production') }}"
+        state: "{{ states('sensor.envoy_122041077593_current_power_production') | float(0) | round(0) }}"
+
+      # Huisverbruik = PV + netimport + batterijvermogen (laden is negatief).
+      # De eigen AlphaESS-sensor mist de AC-gekoppelde Enphase-PV.
+      - name: HEMS huisverbruik
+        unique_id: hems_huisverbruik
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        availability: >-
+          {{
+            has_value('sensor.envoy_122041077593_current_power_production')
+            and has_value('sensor.p1_netto')
+            and has_value('sensor.alphaess_power_battery')
+          }}
+        state: >-
+          {{
+            [
+              0,
+              states('sensor.envoy_122041077593_current_power_production') | float(0)
+              + states('sensor.p1_netto') | float(0)
+              + states('sensor.alphaess_power_battery') | float(0)
+            ] | max | round(0)
+          }}
+
+      - name: HEMS laadruimte
+        unique_id: hems_laadruimte
+        unit_of_measurement: kWh
+        device_class: energy_storage
+        availability: "{{ has_value('sensor.alphaess_soc_battery') }}"
+        state: >-
+          {{
+            (
+              [0, states('input_number.hems_max_soc') | float(95) - states('sensor.alphaess_soc_battery') | float(0)] | max
+              / 100 * 12
+            ) | round(2)
+          }}
+
+      - name: HEMS bruikbare energie
+        unique_id: hems_bruikbare_energie
+        unit_of_measurement: kWh
+        device_class: energy_storage
+        availability: "{{ has_value('sensor.alphaess_soc_battery') }}"
+        state: >-
+          {{
+            (
+              [0, states('sensor.alphaess_soc_battery') | float(0) - states('input_number.hems_min_soc') | float(15)] | max
+              / 100 * 12
+            ) | round(2)
+          }}
+
+  - binary_sensor:
+      # Aan bij een batterij- of systeemfout, of als een foutregister onbekend is.
+      - name: HEMS BMS-fout
+        unique_id: hems_bms_fout
+        device_class: problem
+        state: >-
+          {{
+            states('sensor.alphaess_battery_fault') | float(-1) != 0
+            or states('sensor.alphaess_system_fault') | float(-1) != 0
+          }}
+
+      # Aan zolang een bestaande Hillview-dispatchfunctie actief is; HEMS wijkt dan.
+      - name: HEMS legacy-dispatch actief
+        unique_id: hems_legacy_dispatch_actief
+        device_class: running
+        state: >-
+          {{
+            is_state('input_boolean.alphaess_helper_force_charging', 'on')
+            or is_state('input_boolean.alphaess_helper_force_discharging', 'on')
+            or is_state('input_boolean.alphaess_helper_force_export', 'on')
+            or is_state('input_boolean.alphaess_helper_force_import', 'on')
+            or is_state('input_boolean.alphaess_helper_dispatch', 'on')
+            or is_state('input_boolean.alphaess_helper_excess_export', 'on')
+            or is_state('input_boolean.alphaess_helper_peak_shaving', 'on')
+          }}
+
+automation:
+  - id: hems_dagplanning
+    alias: HEMS dagplanning herberekenen
+    description: Herberekent de planning om 06:30, 14:15 en 22:30 via OpenRouter, met fallback.
+    triggers:
+      - trigger: time
+        at: "06:30:00"
+      - trigger: time
+        at: "14:15:00"
+      - trigger: time
+        at: "22:30:00"
+    actions:
+      - action: pyscript.hems_replan
+    mode: single

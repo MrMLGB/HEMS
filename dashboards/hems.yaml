@@ -1,0 +1,607 @@
+# HEMS-dashboard voor de AlphaESS VitaPower 3600 AC.
+# Vereist: custom:apexcharts-card en custom:mushroom (beide in /config/www/community).
+title: HEMS VitaPower
+views:
+  - title: HEMS
+    path: hems
+    icon: mdi:home-battery
+    cards:
+      - type: custom:mushroom-title-card
+        title: HEMS VitaPower
+        subtitle: >-
+          {{ states('sensor.hems_status') }} - {{ states('input_select.hems_bedrijfsmodus') }}
+
+      - type: vertical-stack
+        cards:
+          - type: custom:mushroom-template-card
+            primary: >-
+              Bedrijfsmodus: {{ states('input_select.hems_bedrijfsmodus') }}
+            secondary: >-
+              {% if is_state('input_select.hems_bedrijfsmodus', 'Productie') %}
+                HEMS stuurt de batterij aan via Modbus
+              {% else %}
+                HEMS meet en rekent alleen, er wordt niets geschreven
+              {% endif %}
+            icon: >-
+              {{ 'mdi:shield-alert' if is_state('input_select.hems_bedrijfsmodus', 'Productie') else 'mdi:shield-check' }}
+            icon_color: >-
+              {{ 'red' if is_state('input_select.hems_bedrijfsmodus', 'Productie') else 'green' }}
+            badge_icon: mdi:swap-horizontal
+            badge_color: blue
+            layout: horizontal
+            fill_container: true
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_next
+              target:
+                entity_id: input_select.hems_bedrijfsmodus
+              confirmation:
+                text: Bedrijfsmodus wisselen tussen Monitoring en Productie?
+          - type: custom:mushroom-select-card
+            entity: input_select.hems_systeemmodus
+            name: Systeemmodus
+            icon: mdi:home-battery
+            fill_container: true
+          - type: custom:mushroom-chips-card
+            alignment: center
+            chips:
+              - type: template
+                entity: sensor.hems_status
+                icon: mdi:home-battery
+                icon_color: blue
+                content: "{{ states('sensor.hems_status') }}"
+              - type: template
+                entity: binary_sensor.hems_bms_fout
+                icon: mdi:alert-octagon
+                icon_color: >-
+                  {{ 'red' if is_state('binary_sensor.hems_bms_fout', 'on') else 'green' }}
+                content: >-
+                  {{ 'BMS-fout' if is_state('binary_sensor.hems_bms_fout', 'on') else 'BMS ok' }}
+              - type: template
+                entity: binary_sensor.hems_legacy_dispatch_actief
+                icon: mdi:transfer
+                icon_color: >-
+                  {{ 'orange' if is_state('binary_sensor.hems_legacy_dispatch_actief', 'on') else 'disabled' }}
+                content: >-
+                  {{ 'Legacy actief' if is_state('binary_sensor.hems_legacy_dispatch_actief', 'on') else 'Geen legacy' }}
+              - type: template
+                entity: sensor.hems_plan
+                icon: mdi:robot-outline
+                icon_color: >-
+                  {{ 'purple' if is_state('sensor.hems_plan', 'openrouter') else 'orange' }}
+                content: "Plan: {{ states('sensor.hems_plan') }}"
+
+      - type: vertical-stack
+        cards:
+          - type: horizontal-stack
+            cards:
+              - type: custom:mushroom-entity-card
+                entity: sensor.hems_pv_vermogen
+                name: PV
+                icon: mdi:solar-power
+                icon_color: amber
+                layout: vertical
+                fill_container: true
+              - type: custom:mushroom-entity-card
+                entity: sensor.p1_netto
+                name: Net (+ import)
+                icon: mdi:transmission-tower
+                icon_color: red
+                layout: vertical
+                fill_container: true
+          - type: horizontal-stack
+            cards:
+              - type: custom:mushroom-entity-card
+                entity: sensor.alphaess_power_battery
+                name: Batterij (+ ontladen)
+                icon: mdi:battery-charging
+                icon_color: green
+                layout: vertical
+                fill_container: true
+              - type: custom:mushroom-entity-card
+                entity: sensor.alphaess_soc_battery
+                name: Batterij SoC
+                icon: mdi:battery
+                icon_color: blue
+                layout: vertical
+                fill_container: true
+          - type: custom:mushroom-template-card
+            primary: >-
+              SoC {{ states('sensor.alphaess_soc_battery') }} % - setpoint
+              {{ state_attr('sensor.hems_status', 'setpoint_w') | default('n.v.t.', true) }} W
+            secondary: >-
+              {% set s = state_attr('sensor.hems_status', 'zou_doen') %}
+              {% if s %}Zou doen: {{ s }}. {% endif %}{{ state_attr('sensor.hems_status', 'reason') or '' }}
+            icon: mdi:battery-heart-variant
+            icon_color: >-
+              {{ 'red' if is_state('binary_sensor.hems_bms_fout', 'on') else 'green' }}
+            layout: horizontal
+            fill_container: true
+            multiline_secondary: true
+
+      - type: custom:apexcharts-card
+        header:
+          show: true
+          title: Vermogensstromen (laatste 6 uur)
+          show_states: true
+          colorize_states: true
+        graph_span: 6h
+        update_interval: 30s
+        yaxis:
+          - id: vermogen
+            decimals: 0
+            apex_config:
+              title:
+                text: W
+        all_series_config:
+          stroke_width: 2
+          group_by:
+            func: avg
+            duration: 1min
+        series:
+          - entity: sensor.hems_pv_vermogen
+            name: PV
+            color: "#f4b400"
+          - entity: sensor.p1_netto
+            name: Net (+ import)
+            color: "#db4437"
+          - entity: sensor.alphaess_power_battery
+            name: Batterij (+ ontladen)
+            color: "#0f9d58"
+
+      - type: custom:apexcharts-card
+        header:
+          show: true
+          title: HEMS 48 uur - prijs, SoC en modus
+          show_states: false
+        graph_span: 48h
+        span:
+          start: day
+        now:
+          show: true
+          label: Nu
+        update_interval: 5min
+        yaxis:
+          - id: prijs
+            min: 0
+            decimals: 2
+            apex_config:
+              title:
+                text: EUR/kWh
+          - id: soc
+            opposite: true
+            min: 0
+            max: 100
+            decimals: 0
+            apex_config:
+              title:
+                text: SoC %
+          - id: modus
+            min: 0
+            max: 12
+            decimals: 0
+            apex_config:
+              show: false
+          - id: verbruik
+            min: 0
+            decimals: 0
+            apex_config:
+              show: false
+        apex_config:
+          legend:
+            show: true
+          tooltip:
+            shared: true
+            y:
+              formatter: "EVAL:function(value, opts) { var w = opts && opts.w; var name = (w && w.globals.seriesNames[opts.seriesIndex]) || ''; if (name.indexOf('Prijs') === 0) { return Number(value).toFixed(2) + ' EUR/kWh'; } if (name.indexOf('Verwacht verbruik') === 0) { return Math.round(value) + ' W'; } return value; }"
+        series:
+          - entity: sensor.zonneplan_current_electricity_tariff
+            name: Prijs (all-in)
+            type: column
+            yaxis_id: prijs
+            color: "#f4b400"
+            opacity: 0.45
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.forecast || []).map((f) => {
+                return [new Date(f.datetime).getTime(), Math.round(f.electricity_price / 100000) / 100];
+              });
+          - entity: sensor.hems_plan
+            name: Gepland SoC (doel)
+            type: line
+            curve: stepline
+            yaxis_id: soc
+            color: "#4285f4"
+            stroke_width: 2
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), s.target_soc];
+              });
+          - entity: sensor.hems_plan
+            name: Verwacht SoC (simulatie)
+            type: line
+            curve: smooth
+            yaxis_id: soc
+            color: "#9c27b0"
+            stroke_width: 1
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), s.planned_soc];
+              });
+          - entity: sensor.alphaess_soc_battery
+            name: Actueel SoC
+            type: line
+            yaxis_id: soc
+            color: "#0f9d58"
+            stroke_width: 3
+            group_by:
+              func: avg
+              duration: 15min
+          - entity: sensor.hems_plan
+            name: Verwacht verbruik (historie + weer)
+            type: line
+            curve: smooth
+            yaxis_id: verbruik
+            color: "#ff7043"
+            stroke_width: 2
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), s.load_w];
+              });
+          - entity: sensor.hems_plan
+            name: Modus (0 NOM, 1 hold, 2 net-laden, 3 ontladen)
+            type: area
+            curve: stepline
+            yaxis_id: modus
+            color: "#607d8b"
+            opacity: 0.25
+            stroke_width: 1
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              const idx = {nom: 0, hold: 1, charge_grid: 2, discharge_grid: 3};
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), idx[s.mode] || 0];
+              });
+
+      - type: custom:apexcharts-card
+        header:
+          show: true
+          title: Geplande modus per uur
+          show_states: false
+        graph_span: 48h
+        span:
+          start: day
+        now:
+          show: true
+          label: Nu
+        update_interval: 5min
+        stacked: true
+        apex_config:
+          chart:
+            height: 140
+          plotOptions:
+            bar:
+              columnWidth: 95%
+        yaxis:
+          - min: 0
+            max: 1
+            apex_config:
+              show: false
+        series:
+          - entity: sensor.hems_plan
+            name: Nul-op-de-meter
+            type: column
+            color: "#90a4ae"
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), s.mode === "nom" ? 1 : 0];
+              });
+          - entity: sensor.hems_plan
+            name: Hold
+            type: column
+            color: "#ff9800"
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), s.mode === "hold" ? 1 : 0];
+              });
+          - entity: sensor.hems_plan
+            name: Laden uit net
+            type: column
+            color: "#4caf50"
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), s.mode === "charge_grid" ? 1 : 0];
+              });
+          - entity: sensor.hems_plan
+            name: Ontladen naar net
+            type: column
+            color: "#f44336"
+            show:
+              in_header: false
+              legend_value: false
+            data_generator: |
+              return (entity.attributes.slots || []).map((s) => {
+                return [new Date(s.start).getTime(), s.mode === "discharge_grid" ? 1 : 0];
+              });
+
+      - type: markdown
+        title: Laatste AI-redenering
+        content: |-
+          **{{ states('sensor.hems_ai_redenering') }}**
+
+          {{ state_attr('sensor.hems_plan', 'summary') or '' }}
+
+          Bron: **{{ states('sensor.hems_plan') }}** {% if state_attr('sensor.hems_plan', 'model') %}({{ state_attr('sensor.hems_plan', 'model') }}){% endif %}
+          - berekend: {% if state_attr('sensor.hems_plan', 'generated') %}{{ as_timestamp(state_attr('sensor.hems_plan', 'generated')) | timestamp_custom('%d-%m %H:%M') }}{% else %}nog niet{% endif %}
+          - kosten volgens simulatie: {{ state_attr('sensor.hems_plan', 'cost_eur') }} EUR
+          {% if state_attr('sensor.hems_plan', 'error') %}
+
+          **Fallback-reden:** {{ state_attr('sensor.hems_plan', 'error') }}
+          {% endif %}
+          {% set w = state_attr('sensor.hems_plan', 'warnings') or [] %}
+          {% if w | length > 0 %}
+
+          **Waarschuwingen planvalidatie:**
+          {% for item in w %}
+          - {{ item }}
+          {% endfor %}
+          {% endif %}
+
+      - type: markdown
+        title: Weer en stookvraag (Buienradar)
+        content: |-
+          {% set w = state_attr('sensor.hems_plan', 'weer') %}
+          {% if w and w.gebruikt %}
+          **Koudste nacht (komende 36 uur): {{ w.koudste_nacht_c }} °C**
+
+          Stookmodel: {{ w.stookmodel }} - basis {{ w.base_w }} W, +{{ w.w_per_graad }} W per graad onder {{ w.stookgrens_c | int }} °C
+
+          | Dag | Min | Max |
+          |---|---|---|
+          {% for d in w.dagen -%}
+          | {{ d.datum }} | {{ d.min }} °C | {{ d.max }} °C |
+          {% endfor %}
+          {% else %}
+          Weersvoorspelling wordt niet gebruikt of is niet beschikbaar.
+          {% endif %}
+
+      - type: vertical-stack
+        cards:
+          - type: custom:mushroom-title-card
+            title: Handmatig laden (test aansturing)
+            subtitle: Werkt alleen in bedrijfsmodus Productie. Stopt vanzelf bij max SoC of na de ingestelde duur.
+          - type: custom:mushroom-template-card
+            primary: >-
+              {% if is_state('input_select.hems_systeemmodus', 'Handmatig laden') %}
+                Handmatig laden actief: {{ states('input_number.hems_handmatig_vermogen') | int(0) }} W gevraagd
+              {% else %}
+                Handmatig laden staat uit
+              {% endif %}
+            secondary: >-
+              {% set batt = states('sensor.alphaess_power_battery') | float(none) %}
+              {% set sp = state_attr('sensor.hems_status', 'setpoint_w') %}
+              {% if is_state('input_select.hems_bedrijfsmodus', 'Productie') %}
+                Setpoint {{ sp }} W - gemeten batterij {{ batt | round(0) if batt is not none else 'n.v.t.' }} W (negatief = laden) - dispatch {{ 'aan' if is_state('sensor.alphaess_dispatch_start', '1') else 'uit' }}
+              {% else %}
+                Bedrijfsmodus staat op Monitoring: er wordt niets geschreven
+              {% endif %}
+            icon: mdi:battery-charging-high
+            icon_color: >-
+              {{ 'green' if is_state('input_select.hems_systeemmodus', 'Handmatig laden') else 'disabled' }}
+            layout: horizontal
+            fill_container: true
+            multiline_secondary: true
+          - type: custom:mushroom-number-card
+            entity: input_number.hems_handmatig_vermogen
+            name: Laadvermogen
+            icon: mdi:flash
+            display_mode: slider
+            fill_container: true
+          - type: custom:mushroom-number-card
+            entity: input_number.hems_handmatig_duur
+            name: Maximale duur
+            icon: mdi:timer-outline
+            display_mode: slider
+            fill_container: true
+          - type: horizontal-stack
+            cards:
+              - type: custom:mushroom-template-card
+                primary: Start
+                secondary: Op ingestelde waarde
+                icon: mdi:play-circle
+                icon_color: green
+                layout: vertical
+                fill_container: true
+                tap_action:
+                  action: perform-action
+                  perform_action: script.hems_handmatig_laden
+              - type: custom:mushroom-template-card
+                primary: Stop
+                secondary: Terug naar Auto
+                icon: mdi:stop-circle
+                icon_color: red
+                layout: vertical
+                fill_container: true
+                tap_action:
+                  action: perform-action
+                  perform_action: script.hems_handmatig_stop
+          - type: horizontal-stack
+            cards:
+              - type: custom:mushroom-template-card
+                primary: 500 W
+                icon: mdi:battery-charging-30
+                icon_color: blue
+                layout: vertical
+                fill_container: true
+                tap_action:
+                  action: perform-action
+                  perform_action: script.hems_handmatig_preset
+                  data:
+                    watt: 500
+              - type: custom:mushroom-template-card
+                primary: 1000 W
+                icon: mdi:battery-charging-50
+                icon_color: blue
+                layout: vertical
+                fill_container: true
+                tap_action:
+                  action: perform-action
+                  perform_action: script.hems_handmatig_preset
+                  data:
+                    watt: 1000
+          - type: horizontal-stack
+            cards:
+              - type: custom:mushroom-template-card
+                primary: 2000 W
+                icon: mdi:battery-charging-70
+                icon_color: blue
+                layout: vertical
+                fill_container: true
+                tap_action:
+                  action: perform-action
+                  perform_action: script.hems_handmatig_preset
+                  data:
+                    watt: 2000
+              - type: custom:mushroom-template-card
+                primary: 3600 W
+                icon: mdi:battery-charging-100
+                icon_color: orange
+                layout: vertical
+                fill_container: true
+                tap_action:
+                  action: perform-action
+                  perform_action: script.hems_handmatig_preset
+                  data:
+                    watt: 3600
+
+      - type: vertical-stack
+        cards:
+          - type: custom:mushroom-title-card
+            title: Bediening
+          - type: custom:mushroom-number-card
+            entity: input_number.hems_min_soc
+            name: Minimaal SoC-reservaat
+            icon: mdi:battery-low
+            display_mode: slider
+            fill_container: true
+          - type: custom:mushroom-number-card
+            entity: input_number.hems_max_soc
+            name: Maximaal SoC-doel
+            icon: mdi:battery-high
+            display_mode: slider
+            fill_container: true
+          - type: custom:mushroom-number-card
+            entity: input_number.hems_max_vermogen
+            name: Maximaal laad-/ontlaadvermogen
+            icon: mdi:flash
+            display_mode: slider
+            fill_container: true
+          - type: custom:mushroom-template-card
+            primary: Herbereken dagplanning nu (OpenRouter)
+            secondary: >-
+              Laatste plan: {{ states('sensor.hems_plan') }}
+            icon: mdi:robot-outline
+            icon_color: purple
+            layout: horizontal
+            fill_container: true
+            tap_action:
+              action: perform-action
+              perform_action: pyscript.hems_replan
+          - type: entities
+            entities:
+              - entity: input_boolean.hems_ai_planner_actief
+                name: AI-planner (OpenRouter) gebruiken
+              - entity: input_boolean.hems_net_ontladen_toestaan
+                name: Ontladen naar het net toestaan
+              - entity: input_boolean.hems_weer_gebruiken
+                name: Weersvoorspelling (Buienradar) gebruiken
+              - entity: input_number.hems_stookgrens
+                name: Stookgrens buitentemperatuur
+              - entity: input_number.hems_verwarming_w_per_graad
+                name: Extra verbruik per graad (terugval)
+              - entity: input_select.hems_openrouter_model
+                name: OpenRouter-model (planner)
+              - type: button
+                name: Ververs modellenlijst (OpenRouter)
+                icon: mdi:refresh
+                action_name: Ververs
+                tap_action:
+                  action: perform-action
+                  perform_action: pyscript.hems_refresh_models
+              - entity: input_number.hems_verbruik_nacht
+                name: Nachtverbruik (fallback als er geen statistiek is)
+              - entity: input_number.hems_verbruik_dag
+                name: Dagverbruik (fallback als er geen statistiek is)
+              - entity: input_number.hems_terugleverfactor
+                name: Terugleverwaarde (fractie van inkoopprijs)
+              - entity: script.hems_standaardwaarden
+                name: Standaardwaarden instellen
+
+      - type: entities
+        title: Batterij en BMS-status
+        icon: mdi:battery-heart-variant
+        entities:
+          - entity: sensor.alphaess_soc_battery
+            name: SoC
+          - entity: sensor.alphaess_soh_battery
+            name: SoH
+          - entity: sensor.alphaess_power_battery
+            name: Batterijvermogen (+ ontladen)
+          - entity: sensor.hems_bruikbare_energie
+            name: Bruikbare energie
+          - entity: sensor.hems_laadruimte
+            name: Laadruimte tot max SoC
+          - entity: sensor.alphaess_battery_fault
+            name: Batterijfout (0x011E)
+          - entity: sensor.alphaess_system_fault
+            name: Systeemfout (0x08D4)
+          - entity: sensor.alphaess_battery_max_charge_power
+            name: BMS max laadvermogen (0x012C)
+          - entity: sensor.alphaess_battery_max_discharge_power
+            name: BMS max ontlaadvermogen (0x012D)
+          - entity: sensor.alphaess_battery_min_cell_temp
+            name: Min celtemperatuur
+          - entity: sensor.alphaess_battery_max_cell_temp
+            name: Max celtemperatuur
+          - entity: sensor.alphaess_inverter_work_mode
+            name: Werkmodus omvormer
+          - entity: sensor.alphaess_dispatch_start
+            name: Dispatch actief (0x0880)
+          - entity: sensor.alphaess_dispatch_mode
+            name: Dispatch-modus (0x0885)
+          - entity: sensor.alphaess_dispatch_active_power
+            name: Dispatch-vermogen (0x0881)
+          - entity: sensor.alphaess_dispatch_time
+            name: Dispatch-tijd / dead-man (0x0887)
+
+      - type: markdown
+        title: Planning komende uren
+        content: |-
+          {% set slots = state_attr('sensor.hems_plan', 'slots') or [] %}
+          | Uur | Prijs | Modus | Doel-SoC | Verwacht | Toelichting |
+          |---|---|---|---|---|---|
+          {% for s in slots[:24] -%}
+          | {{ as_timestamp(s.start) | timestamp_custom('%a %H:%M') }} | {{ '%.3f' | format(s.price) }} | {{ s.mode }} | {{ s.target_soc | round(0) }}% | {{ s.planned_soc | round(0) }}% | {{ s.reasoning }} |
+          {% endfor %}
