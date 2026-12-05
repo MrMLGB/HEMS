@@ -305,6 +305,38 @@ template:
             ) | round(2)
           }}
 
+      # Rendement (RTE) van de accu uit de levensduurtellers van de omvormer.
+      # Fabrieksopgave 85 %. Let op: de teller meet aan de accukant en telt ook PV-laden mee.
+      - name: HEMS RTE totaal
+        unique_id: hems_rte_totaal
+        unit_of_measurement: "%"
+        state_class: measurement
+        icon: mdi:percent-outline
+        availability: >-
+          {{ states('sensor.alphaess_total_energy_charge_battery') | float(0) > 0 }}
+        state: >-
+          {{ (states('sensor.alphaess_total_energy_discharge_battery') | float(0) / states('sensor.alphaess_total_energy_charge_battery') | float(1) * 100) | round(1) }}
+
+      - name: HEMS RTE deze maand
+        unique_id: hems_rte_deze_maand
+        unit_of_measurement: "%"
+        state_class: measurement
+        icon: mdi:calendar-month
+        availability: >-
+          {{ states('sensor.hems_maand_laden') | float(0) > 0 }}
+        state: >-
+          {{ (states('sensor.hems_maand_ontladen') | float(0) / states('sensor.hems_maand_laden') | float(1) * 100) | round(1) }}
+
+      - name: HEMS RTE afwijking fabriek
+        unique_id: hems_rte_afwijking_fabriek
+        unit_of_measurement: "%-punt"
+        state_class: measurement
+        icon: mdi:compare
+        availability: >-
+          {{ states('sensor.hems_rte_totaal') not in ['unknown', 'unavailable'] }}
+        state: >-
+          {{ (states('sensor.hems_rte_totaal') | float(0) - 85) | round(1) }}
+
       - name: HEMS bruikbare energie
         unique_id: hems_bruikbare_energie
         unit_of_measurement: kWh
@@ -343,6 +375,16 @@ template:
             or is_state('input_boolean.alphaess_helper_excess_export', 'on')
             or is_state('input_boolean.alphaess_helper_peak_shaving', 'on')
           }}
+
+utility_meter:
+  hems_maand_laden:
+    name: HEMS maand laden
+    source: sensor.alphaess_total_energy_charge_battery
+    cycle: monthly
+  hems_maand_ontladen:
+    name: HEMS maand ontladen
+    source: sensor.alphaess_total_energy_discharge_battery
+    cycle: monthly
 
 automation:
   - id: hems_dagplanning

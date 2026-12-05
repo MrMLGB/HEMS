@@ -11,6 +11,17 @@ views:
         subtitle: >-
           {{ states('sensor.hems_status') }} - {{ states('input_select.hems_bedrijfsmodus') }}
 
+      - type: markdown
+        title: Werkelijk tegenover plan
+        content: |-
+          {{ state_attr('sensor.hems_uitleg', 'tekst') or 'Nog geen uitleg beschikbaar.' }}
+
+          **Netto kosten vandaag:** EUR {{ states('sensor.hems_kosten_vandaag') }} (import EUR {{ state_attr('sensor.hems_kosten_vandaag', 'import_eur') }}, export EUR {{ state_attr('sensor.hems_kosten_vandaag', 'export_eur') }})
+
+          **Rendement accu (RTE):** totaal {{ states('sensor.hems_rte_totaal') }} % ({{ states('sensor.hems_rte_afwijking_fabriek') }} %-punt t.o.v. fabriek 85 %), deze maand {{ states('sensor.hems_rte_deze_maand') }} %
+
+          _Bijgewerkt elk uur. Rendement meet aan de accukant en telt PV-laden mee._
+
       - type: vertical-stack
         cards:
           - type: custom:mushroom-template-card
@@ -188,10 +199,19 @@ views:
             apex_config:
               show: false
         apex_config:
+          chart:
+            height: 620
           legend:
             show: true
+            fontSize: 16px
+          xaxis:
+            labels:
+              style:
+                fontSize: 14px
           tooltip:
             shared: true
+            style:
+              fontSize: 15px
             y:
               formatter: "EVAL:function(value, opts) { var w = opts && opts.w; var name = (w && w.globals.seriesNames[opts.seriesIndex]) || ''; if (name.indexOf('Prijs') === 0) { return Number(value).toFixed(2) + ' EUR/kWh'; } if (name.indexOf('Verwacht verbruik') === 0) { return Math.round(value) + ' W'; } return value; }"
         series:
