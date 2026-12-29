@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 - 2026-12-29
+Beveiliging onder de ingestelde minimum-SoC, met tijdelijke HEMS-pauze en automatisch herstel.
+
+- `packages/integration_alpha_ess.yaml`: de 0 %-automatisering vervangen door `HEMS_Dispatch_Reset_Onder_Min_SoC` en `HEMS_Herstel_Na_Min_SoC`. Staat de SoC 30 seconden onder `input_number.hems_min_soc` of daalt hij verder terwijl hij al onder de grens staat, dan wordt de volledige dispatch gereset, HEMS op "Uit (AlphaESS Default)" gezet (de vorige modus wordt onthouden) en bij elke verdere daling opnieuw gereset. Komt de SoC weer boven de grens, dan keert de onthouden modus terug. Werkt ook als HEMS op Hold staat.
+- `packages/hems_vita_power.yaml`: nieuwe helper `input_text.hems_systeemmodus_voor_pauze` om de modus vóór de pauze te onthouden.
+- `README.md`: beschrijving van de nieuwe beveiliging en entiteiten bijgewerkt.
+
 ## 0.4.0 - 2026-12-29
 Uitgebreide README met alle functies.
 

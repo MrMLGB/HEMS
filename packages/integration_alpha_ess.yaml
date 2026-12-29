@@ -4735,21 +4735,86 @@ automation:
     mode: single
     max_exceeded: silent
 
-# Dispatch reset bij 0 % SoC
-  - id: "HEMS_Dispatch_Reset_Bij_0_Procent"
-    alias: HEMS dispatch reset bij 0 procent
+# Beveiliging onder minimum-SoC: dispatch reset en HEMS tijdelijk pauzeren
+  - id: "HEMS_Dispatch_Reset_Onder_Min_SoC"
+    alias: HEMS dispatch reset onder minimum SoC
     triggers:
-      - trigger: state
-        entity_id: sensor.alphaess_soc_battery
-        to: "0"
+      - trigger: template
+        id: onder_minimum
+        value_template: >-
+          {{ states('sensor.alphaess_soc_battery') | float(100)
+             < states('input_number.hems_min_soc') | float(0) }}
         for:
           hours: 0
           minutes: 0
           seconds: 30
+      - trigger: state
+        id: verder_gezakt
+        entity_id: sensor.alphaess_soc_battery
+      - trigger: state
+        id: modus_gewijzigd
+        entity_id: input_select.hems_systeemmodus
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ states('sensor.alphaess_soc_battery') | float(100)
+             < states('input_number.hems_min_soc') | float(0) }}
+      - condition: or
+        conditions:
+          - condition: trigger
+            id:
+              - onder_minimum
+              - modus_gewijzigd
+          - condition: template
+            value_template: >-
+              {% if trigger is defined and trigger.id == 'verder_gezakt' %}
+                {{ trigger.to_state.state | float(100)
+                   < trigger.from_state.state | float(100) }}
+              {% else %}
+                false
+              {% endif %}
     actions:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ states('input_select.hems_systeemmodus') != 'Uit (AlphaESS Default)' }}
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.hems_systeemmodus_voor_pauze
+            data:
+              value: "{{ states('input_select.hems_systeemmodus') }}"
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.hems_systeemmodus
+            data:
+              option: "Uit (AlphaESS Default)"
       - action: input_button.press
         target:
           entity_id: input_button.alphaess_helper_dispatch_reset_full
+    mode: single
+
+# Herstel van de HEMS-modus zodra de SoC weer boven de minimum-SoC komt
+  - id: "HEMS_Herstel_Na_Min_SoC"
+    alias: HEMS herstel na minimum SoC
+    triggers:
+      - trigger: template
+        value_template: >-
+          {{ states('sensor.alphaess_soc_battery') | float(0)
+             > states('input_number.hems_min_soc') | float(0)
+             and states('input_text.hems_systeemmodus_voor_pauze')
+                 not in ['geen', '', 'unknown', 'unavailable'] }}
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.hems_systeemmodus
+        data:
+          option: "{{ states('input_text.hems_systeemmodus_voor_pauze') }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.hems_systeemmodus_voor_pauze
+        data:
+          value: "geen"
     mode: single
 
 # Reset Dispatch Full

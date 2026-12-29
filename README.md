@@ -342,6 +342,7 @@ Pure logica zonder Home Assistant-aanroepen, zodat alles ook los getest kan word
 | `input_boolean.hems_ai_planner_actief` | AI-planner aan/uit |
 | `input_boolean.hems_net_ontladen_toestaan` | Ontladen naar het net toestaan |
 | `input_boolean.hems_weer_gebruiken` | Weersvoorspelling en stookmodel gebruiken |
+| `input_text.hems_systeemmodus_voor_pauze` | Onthoudt de HEMS-modus vóór een automatische pauze onder minimum-SoC (standaard `geen`) |
 
 ### Scripts
 
@@ -438,7 +439,8 @@ Dit package vormt de volledige koppeling met de AlphaESS-omvormer via **Modbus T
 
 - `AlphaESS Dispatch Reset`: stopt de dispatch wanneer een force-schakelaar wordt uitgezet.
 - `AlphaESS Dispatch Reset Full`: zet de dispatch volledig uit (start 0, modus 0) bij het opstarten van Home Assistant, bij een onbekende netwaarde, via de knop, en na afloop van force-timers.
-- **`HEMS dispatch reset bij 0 procent`** (`HEMS_Dispatch_Reset_Bij_0_Procent`): drukt op de knop "AlphaESS Dispatch Reset Full" als `sensor.alphaess_soc_battery` 30 seconden op 0 % staat. Dit is een noodrem voor als de accu leeg raakt.
+- **`HEMS dispatch reset onder minimum SoC`** (`HEMS_Dispatch_Reset_Onder_Min_SoC`): drukt op de knop "AlphaESS Dispatch Reset Full" zodra `sensor.alphaess_soc_battery` 30 seconden onder `input_number.hems_min_soc` staat, of telkens wanneer de SoC verder daalt terwijl hij al onder de grens staat. Werkt in elke systeemmodus, dus ook op Hold. Staat HEMS niet al op "Uit (AlphaESS Default)", dan wordt de huidige modus onthouden in `input_text.hems_systeemmodus_voor_pauze` en zet de automatisering HEMS op "Uit (AlphaESS Default)".
+- **`HEMS herstel na minimum SoC`** (`HEMS_Herstel_Na_Min_SoC`): herstelt de onthouden systeemmodus zodra `sensor.alphaess_soc_battery` weer boven `input_number.hems_min_soc` komt en zet de onthouden helper terug op `geen`.
 
 ### Template-sensoren
 
@@ -526,10 +528,13 @@ Beide dashboards zijn YAML-dashboards en tonen in grote lijnen dezelfde informat
 
 - Kies **Uit (AlphaESS Default)**: HEMS stopt de dispatch en de omvormer werkt volgens zijn eigen instellingen.
 
-### Noodgeval: accu op 0 %
+### Beveiliging onder minimum-SoC
 
-- De automatisering **HEMS dispatch reset bij 0 procent** drukt na 30 seconden op 0 % op de knop **AlphaESS Dispatch Reset Full**.
-- Handmatig kan dezelfde reset altijd via die knop of via de service `input_button.press`.
+- Zodra de accu 30 seconden onder `input_number.hems_min_soc` staat (bijvoorbeeld ingesteld op 12 % en SoC 10 %), zet HEMS zichzelf op **Uit (AlphaESS Default)** en drukt het op de knop **AlphaESS Dispatch Reset Full**. Dit gebeurt in elke systeemmodus, dus ook als HEMS op **Hold** staat.
+- De vorige modus wordt onthouden in `input_text.hems_systeemmodus_voor_pauze`.
+- Zakt de SoC terwijl hij al onder de grens staat verder, dan wordt opnieuw een volledige dispatchreset uitgevoerd.
+- Komt de SoC weer boven `input_number.hems_min_soc`, dan herstelt HEMS automatisch de onthouden systeemmodus.
+- Handmatig kan dezelfde reset altijd via de knop **AlphaESS Dispatch Reset Full** of via de service `input_button.press`.
 
 ### Planning en modellen
 
@@ -554,7 +559,7 @@ Beide dashboards zijn YAML-dashboards en tonen in grote lijnen dezelfde informat
 - **Legacy-voorrang**: bestaande AlphaESS force-/dispatchfuncties krijgen altijd voorrang; HEMS wijkt dan.
 - **AI-kostenbewaking**: een AI-plan dat meer dan 15 % duurder is dan de fallback wordt afgekeurd.
 - **Harde ontladingsgrens**: elke 5 minuten wordt bij SoC ≤ 10 % register 2128 op 10 % gezet.
-- **Reset bij 0 %**: na 30 seconden op 0 % SoC wordt de volledige dispatch gereset.
+- **Reset onder minimum-SoC**: staat de SoC 30 seconden onder `input_number.hems_min_soc`, dan wordt de volledige dispatch gereset en HEMS gepauzeerd op "Uit (AlphaESS Default)"; bij elke verdere daling volgt opnieuw een reset en boven de grens hervat HEMS automatisch de onthouden modus. Dit werkt ook op Hold.
 
 ---
 
@@ -652,7 +657,9 @@ lovelace:
 | Entiteit | Functie |
 |---|---|
 | `input_button.alphaess_helper_dispatch_reset_full` | Volledige dispatchreset |
-| `automation.hems_dispatch_reset_bij_0_procent` | Reset na 30 s op 0 % SoC |
+| `automation.hems_dispatch_reset_onder_minimum_soc` | Reset dispatch en pauzeer HEMS wanneer de SoC onder minimum-SoC zakt (ook op Hold) |
+| `automation.hems_herstel_na_minimum_soc` | Herstel de onthouden HEMS-modus zodra de SoC weer boven minimum-SoC komt |
+| `input_text.hems_systeemmodus_voor_pauze` | Onthouden HEMS-modus voor herstel na pauze |
 | `automation.alphaess_harde_ontladingsgrens_10` | Forceert 10 % ontladingsgrens elke 5 minuten |
 | `input_select.hems_systeemmodus` | Hoofdmodus HEMS |
 | `input_select.hems_bedrijfsmodus` | Monitoring/Productie |
@@ -670,6 +677,7 @@ lovelace:
 | 0.2.0 | RTE, uitleg en kosten, vergrote 48-uurskaart, HEMS v2 met Plotly |
 | 0.3.0 | AlphaESS-integratie en harde ontladingsgrens toegevoegd |
 | 0.4.0 | Uitgebreide README met alle functies |
+| 0.5.0 | Beveiliging onder minimum-SoC: dispatchreset, tijdelijke HEMS-pauze en automatisch herstel |
 
 ---
 

@@ -154,6 +154,12 @@ input_boolean:
     name: HEMS weersvoorspelling (Buienradar) gebruiken
     icon: mdi:weather-snowy
 
+input_text:
+  hems_systeemmodus_voor_pauze:
+    name: HEMS systeemmodus vóór pauze
+    max: 100
+    initial: "geen"
+
 script:
   hems_standaardwaarden:
     alias: HEMS standaardwaarden instellen
