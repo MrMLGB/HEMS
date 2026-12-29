@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+Uitgebreide README met alle functies.
+
+- `README.md`: architectuur, werking van de dagplanner, real-time regelaar, uitleg en kosten, gedeelde bibliotheek, HEMS-package, AlphaESS-integratie, harde ontladingsgrens, dashboards, veiligheidsmaatregelen, installatie, entiteiten en versiebeheer.
+
 ## 0.3.0 - 2026-12-29
 Aanvulling van de ontbrekende AlphaESS-packages uit de installatie.
 
