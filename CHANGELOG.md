@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-29
+Aanvulling van de ontbrekende AlphaESS-packages uit de installatie.
+
+- `packages/integration_alpha_ess.yaml`: de AlphaESS-integratie met force- en dispatch-automatiseringen, helperschakelaars en de nieuwe automatisering "HEMS dispatch reset bij 0 procent" (`HEMS_Dispatch_Reset_Bij_0_Procent`). Alle geheimen lopen via `!secret`.
+- `packages/alphaess_harde_ontladingsgrens.yaml`: de automatisering "AlphaESS harde ontladingsgrens 10%", die elke 5 minuten register 2128 op 10 % zet zolang de SoC op of onder 10 % staat.
+
 ## 0.2.0 - 2026-12-05
 Nieuwe functies: rendement, uitleg en een Plotly-versie van het dashboard.
 

@@ -1,0 +1,21 @@
+automation:
+  - id: "AlphaESS_Harde_Ontladingsgrens_10"
+    alias: AlphaESS harde ontladingsgrens 10%
+    description: >-
+      Dwingt elke 5 minuten een ontladingsgrens van 10% af op de omvormer zolang de
+      accu op of onder 10% zit (Modbus-register 2128, slave 85).
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.alphaess_soc_battery') | float(100) <= 10 }}"
+    actions:
+      - action: modbus.write_register
+        data:
+          hub: modbuspvsystem
+          address: 2128
+          slave: 85
+          value:
+            - 10
+    mode: single
