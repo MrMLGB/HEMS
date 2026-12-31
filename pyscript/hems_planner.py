@@ -23,6 +23,8 @@ PV_ENTITIES = [
 WEATHER_ENTITY = "weather.buienradar"
 PLAN_ENTITY = "sensor.hems_plan"
 REASON_ENTITY = "sensor.hems_ai_redenering"
+PLANNING_STATUS_ENTITY = "input_text.hems_planning_status"
+PLANNING_IDLE_TEXT = "Gereed"
 
 
 def _publish(attributes, state_text):
@@ -55,6 +57,13 @@ def _save(attributes):
         task.executor(Path(PLAN_FILE).write_text, json.dumps(attributes))
     except Exception as exc:
         log.warning("hems: plan niet opgeslagen: %s" % exc)
+
+
+def _set_planning_status(text):
+    try:
+        service.call("input_text", "set_value", entity_id=PLANNING_STATUS_ENTITY, value=str(text)[:100])
+    except Exception as exc:
+        log.warning("hems: planningsstatus niet bijgewerkt: %s" % exc)
 
 
 def _add_usage(total, new):
@@ -113,6 +122,18 @@ def _call_openrouter(model, context, feedback=""):
 
 
 def run_plan(use_ai):
+    current = IO.text(PLANNING_STATUS_ENTITY, PLANNING_IDLE_TEXT)
+    if current.startswith("Bezig"):
+        log.warning("hems: herberekening al bezig (%s); aanvraag genegeerd" % current)
+        return
+    _set_planning_status("Bezig: planning voorbereiden")
+    try:
+        _run_plan(use_ai)
+    finally:
+        _set_planning_status(PLANNING_IDLE_TEXT)
+
+
+def _run_plan(use_ai):
     now = dt_util.now()
     soc = IO.num("sensor.alphaess_soc_battery")
     warnings = []
@@ -213,6 +234,7 @@ def run_plan(use_ai):
         for attempt in range(1, H.AI_MAX_ATTEMPTS + 1):
             ai_attempts = attempt
             attempt_error = ""
+            _set_planning_status("Bezig: AI-poging %d/%d" % (attempt, H.AI_MAX_ATTEMPTS))
             try:
                 raw, attempt_usage = _call_openrouter(model, context, feedback)
                 usage = _add_usage(usage, attempt_usage)

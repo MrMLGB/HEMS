@@ -156,6 +156,8 @@ Daarnaast wordt de gesimuleerde kostprijs van het AI-plan vergeleken met de fall
 
 Als een AI-poging mislukt (OpenRouter-fout, ongeldig JSON-antwoord, afgekeurd plan of een plan dat meer dan 15 % duurder is), probeert de planner het opnieuw met de afkeurreden als extra feedback aan het model. Dat gebeurt tot **maximaal 3 pogingen in totaal**. Daarna schakelt HEMS over op de deterministische fallback-planner. Het aantal gebruikte AI-pogingen staat in `ai_pogingen`; de tokenkosten van alle pogingen worden in `usage` opgeteld.
 
+Tijdens de berekening staat `input_text.hems_planning_status` op `Bezig: planning voorbereiden` of `Bezig: AI-poging x/3`. De herberekenknop op beide dashboards toont die status met een oranje `mdi:loading`-icoon. Een nieuwe herberekening wordt genegeerd zolang er al één bezig is, zodat dubbel tikken geen extra OpenRouter-calls kost.
+
 ### Deterministische fallback-planner
 
 De fallback-planner werkt zonder AI en zoekt een plan dat aantoonbaar goedkoper is dan puur nul-op-de-meter:
@@ -347,6 +349,7 @@ Pure logica zonder Home Assistant-aanroepen, zodat alles ook los getest kan word
 | `input_boolean.hems_net_ontladen_toestaan` | Ontladen naar het net toestaan |
 | `input_boolean.hems_weer_gebruiken` | Weersvoorspelling en stookmodel gebruiken |
 | `input_text.hems_systeemmodus_voor_pauze` | Onthoudt de HEMS-modus vóór een automatische pauze onder minimum-SoC (standaard `geen`) |
+| `input_text.hems_planning_status` | Voortgang van de dagplanning: `Gereed` of `Bezig: ...` (voor de laadindicator op de dashboards) |
 
 ### Scripts
 
@@ -498,7 +501,7 @@ Beide dashboards zijn YAML-dashboards en tonen in grote lijnen dezelfde informat
 7. **Laatste AI-redenering** — samenvatting, bron, model, berekentijd, gesimuleerde kosten, fallback-reden, waarschuwingen en het plan-item van nu.
 8. **Weer en stookvraag** — of weer wordt gebruikt, bron, stookmodel, basisverbruik, W/graad, stookgrens, koudste nacht en de verwachting.
 9. **Handmatig laden (test)** — status, laadvermogen en duur, start/stop en presets van 500, 1000, 2000 en 3600 W. Werkt alleen in Productie.
-10. **Bediening** — min/max SoC, max vermogen, knop "Herbereken dagplanning nu (OpenRouter)", schakelaars voor AI-planner, netontlading en weer, stookgrens, extra W/graad, modelkeuze, knop "Ververs modellenlijst", terugvalverbruik nacht/dag, terugleverfactor en knop "Standaardwaarden instellen".
+10. **Bediening** — min/max SoC, max vermogen, knop "Herbereken dagplanning nu (OpenRouter)" (toont tijdens de berekening `Bezig: AI-poging x/3` met een oranje laadicoon), schakelaars voor AI-planner, netontlading en weer, stookgrens, extra W/graad, modelkeuze, knop "Ververs modellenlijst", terugvalverbruik nacht/dag, terugleverfactor en knop "Standaardwaarden instellen".
 11. **Batterij- en BMS-status** — SoC, SoH, vermogen, bruikbare energie, laadruimte, batterij- en systeemfout, BMS-limieten, cel-temperaturen, werkmodus, dispatch-status, -modus, -vermogen en -tijd.
 12. **Planning komende uren** — tabel van de eerste 24 planuren met tijd, prijs, modus, doel-SoC, verwachte SoC en toelichting.
 
@@ -542,7 +545,7 @@ Beide dashboards zijn YAML-dashboards en tonen in grote lijnen dezelfde informat
 
 ### Planning en modellen
 
-- **Herbereken dagplanning nu (OpenRouter)**: roept `pyscript.hems_replan` aan.
+- **Herbereken dagplanning nu (OpenRouter)**: roept `pyscript.hems_replan` aan. Tijdens de berekening toont de knop `Bezig: planning voorbereiden` of `Bezig: AI-poging x/3` met een oranje `mdi:loading`-icoon. Een tweede tik wordt genegeerd zolang de berekening loopt.
 - **Ververs modellenlijst**: roept `pyscript.hems_refresh_models` aan en vult de keuzelijst opnieuw.
 - **Standaardwaarden instellen**: zet de belangrijkste helpers terug naar de standaardwaarden.
 
@@ -664,6 +667,7 @@ lovelace:
 | `automation.hems_dispatch_reset_onder_minimum_soc` | Reset dispatch en pauzeer HEMS wanneer de SoC onder minimum-SoC zakt (ook op Hold) |
 | `automation.hems_herstel_na_minimum_soc` | Herstel de onthouden HEMS-modus zodra de SoC weer boven minimum-SoC komt |
 | `input_text.hems_systeemmodus_voor_pauze` | Onthouden HEMS-modus voor herstel na pauze |
+| `input_text.hems_planning_status` | Voortgangsstatus van de dagplanning (`Gereed` of `Bezig: ...`) |
 | `automation.alphaess_harde_ontladingsgrens_10` | Forceert 10 % ontladingsgrens elke 5 minuten |
 | `input_select.hems_systeemmodus` | Hoofdmodus HEMS |
 | `input_select.hems_bedrijfsmodus` | Monitoring/Productie |
@@ -683,6 +687,7 @@ lovelace:
 | 0.4.0 | Uitgebreide README met alle functies |
 | 0.5.0 | Beveiliging onder minimum-SoC: dispatchreset, tijdelijke HEMS-pauze en automatisch herstel |
 | 0.6.0 | Maximaal 3 AI-pogingen met foutfeedback en 10000 tokens, daarna fallback |
+| 0.7.0 | Laadindicator op de herberekenknop in beide dashboards en bescherming tegen dubbel starten |
 
 ---
 

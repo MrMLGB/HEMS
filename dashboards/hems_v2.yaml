@@ -524,11 +524,22 @@ views:
             display_mode: slider
             fill_container: true
           - type: custom:mushroom-template-card
-            primary: Herbereken dagplanning nu (OpenRouter)
+            primary: >-
+              {% if states('input_text.hems_planning_status').startswith('Bezig') %}
+                {{ states('input_text.hems_planning_status') }}
+              {% else %}
+                Herbereken dagplanning nu (OpenRouter)
+              {% endif %}
             secondary: >-
-              Laatste plan: {{ states('sensor.hems_plan') }}
-            icon: mdi:robot-outline
-            icon_color: purple
+              {% if states('input_text.hems_planning_status').startswith('Bezig') %}
+                De planner is bezig, even geduld...
+              {% else %}
+                Laatste plan: {{ states('sensor.hems_plan') }}
+              {% endif %}
+            icon: >-
+              {{ 'mdi:loading' if states('input_text.hems_planning_status').startswith('Bezig') else 'mdi:robot-outline' }}
+            icon_color: >-
+              {{ 'orange' if states('input_text.hems_planning_status').startswith('Bezig') else 'purple' }}
             layout: horizontal
             fill_container: true
             tap_action:

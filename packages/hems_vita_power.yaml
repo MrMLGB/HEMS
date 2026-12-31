@@ -160,6 +160,11 @@ input_text:
     max: 100
     initial: "geen"
 
+  hems_planning_status:
+    name: HEMS planningsstatus
+    max: 100
+    initial: "Gereed"
+
 script:
   hems_standaardwaarden:
     alias: HEMS standaardwaarden instellen

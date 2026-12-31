@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 - 2026-12-31
+Laadindicator op de herberekenknop in beide dashboards.
+
+- `packages/hems_vita_power.yaml`: nieuwe helper `input_text.hems_planning_status` (standaard `Gereed`).
+- `pyscript/hems_planner.py`: zet de planningsstatus op `Bezig: planning voorbereiden` en per AI-poging op `Bezig: AI-poging x/3`, en na afloop altijd terug op `Gereed`. Een nieuwe herberekening wordt genegeerd zolang er al één bezig is.
+- `dashboards/hems.yaml` en `dashboards/hems_v2.yaml`: de knop "Herbereken dagplanning nu (OpenRouter)" toont tijdens de berekening de status met een oranje `mdi:loading`-icoon en de tekst "De planner is bezig, even geduld...".
+- `README.md`: werking van de laadindicator en nieuwe helper beschreven.
+
 ## 0.6.0 - 2026-12-31
 Maximaal 3 AI-pogingen voordat de fallback-planner wordt gebruikt, met foutfeedback en hogere tokenlimiet.
 
