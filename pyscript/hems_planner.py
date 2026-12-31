@@ -57,16 +57,45 @@ def _save(attributes):
         log.warning("hems: plan niet opgeslagen: %s" % exc)
 
 
-def _call_openrouter(model, context):
+def _add_usage(total, new):
+    out = dict(total)
+    for key in new:
+        value = new[key]
+        if isinstance(value, bool):
+            out[key] = value
+        elif isinstance(value, (int, float)):
+            out[key] = out.get(key, 0) + value
+        elif isinstance(value, dict):
+            prev = out.get(key)
+            if isinstance(prev, dict):
+                out[key] = _add_usage(prev, value)
+            else:
+                out[key] = value
+        else:
+            out[key] = value
+    return out
+
+
+def _call_openrouter(model, context, feedback=""):
     key = pyscript.config.get("openrouter_api_key")
     if not key:
         raise ValueError("geen openrouter_api_key in de pyscript-configuratie")
+    messages = H.build_messages(context)
+    if feedback:
+        messages.append({
+            "role": "user",
+            "content": (
+                "Je vorige antwoord is afgekeurd: %s. Geef nu een volledig geldig JSON-object "
+                "met een veld plan (één item per uur in de horizon, elk met hour, mode, "
+                "target_soc, max_power_w en reasoning) en een veld summary." % feedback
+            ),
+        })
     body = {
         "model": model,
-        "messages": H.build_messages(context),
+        "messages": messages,
         "response_format": {"type": "json_object"},
         "temperature": 0.2,
-        "max_tokens": 8000,
+        "max_tokens": 10000,
     }
     headers = {
         "Authorization": "Bearer " + str(key),
@@ -176,30 +205,44 @@ def run_plan(use_ai):
     summary = ""
     model = IO.text("input_select.hems_openrouter_model", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     usage = {}
+    ai_attempts = 0
     if use_ai and IO.text("input_boolean.hems_ai_planner_actief", "on") == "on":
-        try:
-            context = H.build_context(now, rows, soc, min_soc, max_soc, max_power, night_w, day_w, factor, totals,
-                                      weather_info if weather_info.get("gebruikt") else None)
-            raw, usage = _call_openrouter(model, context)
-            result = H.validate_plan(raw, rows, soc, min_soc, max_soc, max_power, allow_discharge)
-            warnings += result["warnings"]
-            if result["ok"]:
-                ai_cost, ai_socs = H.plan_cost(rows, result["plan"], soc, min_soc, max_soc, factor)
-                base_items, base_socs, base_cost = H.fallback_plan(rows, soc, min_soc, max_soc, max_power, factor)
-                attributes["baseline_cost_eur"] = round(base_cost, 3)
-                attributes["ai_kosten_eur"] = round(ai_cost, 3)
-                max_cost = base_cost * (1.0 + H.AI_MAX_EXTRA_COST_RATIO)
-                if ai_cost > max_cost:
-                    ai_error = "AI-plan %.2f EUR duurder dan baseline-simulatie (max %.0f%%)" % (
-                        ai_cost - base_cost, H.AI_MAX_EXTRA_COST_RATIO * 100)
+        context = H.build_context(now, rows, soc, min_soc, max_soc, max_power, night_w, day_w, factor, totals,
+                                  weather_info if weather_info.get("gebruikt") else None)
+        feedback = ""
+        for attempt in range(1, H.AI_MAX_ATTEMPTS + 1):
+            ai_attempts = attempt
+            attempt_error = ""
+            try:
+                raw, attempt_usage = _call_openrouter(model, context, feedback)
+                usage = _add_usage(usage, attempt_usage)
+                result = H.validate_plan(raw, rows, soc, min_soc, max_soc, max_power, allow_discharge)
+                if result["ok"]:
+                    ai_cost, ai_socs = H.plan_cost(rows, result["plan"], soc, min_soc, max_soc, factor)
+                    base_items, base_socs, base_cost = H.fallback_plan(rows, soc, min_soc, max_soc, max_power, factor)
+                    attributes["baseline_cost_eur"] = round(base_cost, 3)
+                    attributes["ai_kosten_eur"] = round(ai_cost, 3)
+                    max_cost = base_cost * (1.0 + H.AI_MAX_EXTRA_COST_RATIO)
+                    if ai_cost > max_cost:
+                        attempt_error = "AI-plan %.2f EUR duurder dan baseline-simulatie (max %.0f%%)" % (
+                            ai_cost - base_cost, H.AI_MAX_EXTRA_COST_RATIO * 100)
+                    else:
+                        plan_items = result["plan"]
+                        source = "openrouter"
+                        summary = str(raw.get("summary") or "")[:300]
+                        warnings += result["warnings"]
                 else:
-                    plan_items = result["plan"]
-                    source = "openrouter"
-                    summary = str(raw.get("summary") or "")[:300]
-            else:
-                ai_error = "ongeldig plan: " + result["error"]
-        except Exception as exc:
-            ai_error = "OpenRouter-fout: %s" % exc
+                    attempt_error = "ongeldig plan: " + result["error"]
+            except Exception as exc:
+                attempt_error = "OpenRouter-fout: %s" % exc
+            if plan_items is not None:
+                ai_error = ""
+                break
+            ai_error = attempt_error
+            log.warning("hems: AI-poging %d/%d afgewezen: %s" % (attempt, H.AI_MAX_ATTEMPTS, attempt_error))
+            feedback = attempt_error
+        if plan_items is None and ai_error:
+            ai_error = "na %d AI-pogingen: %s" % (ai_attempts, ai_error)
         if ai_error:
             log.warning("hems: %s; fallback-planner actief" % ai_error)
 
@@ -224,6 +267,7 @@ def run_plan(use_ai):
         "horizon_hours": len(slots),
         "weer": weather_info,
         "usage": usage,
+        "ai_pogingen": ai_attempts,
     })
     _publish(attributes, source)
     _save(attributes)

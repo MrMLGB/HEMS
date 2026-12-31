@@ -133,7 +133,7 @@ Elk planitem bevat naast de modus ook `target_soc`, `max_power_w` en een Nederla
 - De lijst kan worden bijgewerkt met de service `pyscript.hems_refresh_models` of automatisch 90 seconden na het opstarten. Alleen kleine, tekstuele modellen met structured-output-ondersteuning, voldoende context (≥ 128k) en een prijs binnen 0,5×–2,5× de prijs van Haiku 5.5 worden aangeboden, gesorteerd van goedkoop naar duur.
 - De API-sleutel staat in de `pyscript`-configuratie als `openrouter_api_key` (niet in dit repository).
 - Het model krijgt een systeemprompt met batterijgegevens, huishoudprofiel, terugleverfactor, PV-totalen, weer en de uurlijst (prijs, PV, verbruik, temperatuur). Het antwoord moet één JSON-object zijn met `plan` en `summary`.
-- Deplanner gebruikt temperatuur 0,2, JSON-responsmodus en maximaal 8000 tokens.
+- Deplanner gebruikt temperatuur 0,2, JSON-responsmodus en maximaal 10000 tokens.
 
 ### Validatie en veiligheidsregels
 
@@ -152,6 +152,10 @@ Een AI-plan wordt alleen gebruikt als het aan alle regels voldoet:
 
 Daarnaast wordt de gesimuleerde kostprijs van het AI-plan vergeleken met de fallback-planner. Is het AI-plan meer dan 15 % duurder, dan wordt het afgekeurd en gebruikt HEMS de fallback.
 
+### Herhaalde AI-pogingen en fallback
+
+Als een AI-poging mislukt (OpenRouter-fout, ongeldig JSON-antwoord, afgekeurd plan of een plan dat meer dan 15 % duurder is), probeert de planner het opnieuw met de afkeurreden als extra feedback aan het model. Dat gebeurt tot **maximaal 3 pogingen in totaal**. Daarna schakelt HEMS over op de deterministische fallback-planner. Het aantal gebruikte AI-pogingen staat in `ai_pogingen`; de tokenkosten van alle pogingen worden in `usage` opgeteld.
+
 ### Deterministische fallback-planner
 
 De fallback-planner werkt zonder AI en zoekt een plan dat aantoonbaar goedkoper is dan puur nul-op-de-meter:
@@ -165,7 +169,7 @@ De fallback plant nooit `discharge_grid`. De simulatie rekent met 12 kWh bruto c
 
 ### Uitvoer
 
-- **`sensor.hems_plan`**: state is de bron (`openrouter`, `fallback`, `geen data` of `hersteld`). Attributen: `slots`, `summary`, `error`, `warnings`, `cost_eur`, `baseline_cost_eur`, `ai_kosten_eur`, `horizon_hours`, `weer`, `usage`, `model`, `generated`, `profile_source`, `night_load_w`, `day_load_w`, `min_soc`, `max_soc`.
+- **`sensor.hems_plan`**: state is de bron (`openrouter`, `fallback`, `geen data` of `hersteld`). Attributen: `slots`, `summary`, `error`, `warnings`, `cost_eur`, `baseline_cost_eur`, `ai_kosten_eur`, `horizon_hours`, `weer`, `usage`, `ai_pogingen`, `model`, `generated`, `profile_source`, `night_load_w`, `day_load_w`, `min_soc`, `max_soc`.
 - **`sensor.hems_ai_redenering`**: de redenering van het huidige uur, met `summary`, `source`, `generated` en `slot_start`.
 - Bij ontbrekende prijzen: plan leeg verklaard met "geen data".
 
@@ -557,7 +561,7 @@ Beide dashboards zijn YAML-dashboards en tonen in grote lijnen dezelfde informat
 - **Dagbewaking netladen**: geen netladen tussen 08:00 en 16:59 als de zon de batterij voldoende kan vullen.
 - **Netontlading**: alleen bij expliciete toestemming en alleen in dure piekuren.
 - **Legacy-voorrang**: bestaande AlphaESS force-/dispatchfuncties krijgen altijd voorrang; HEMS wijkt dan.
-- **AI-kostenbewaking**: een AI-plan dat meer dan 15 % duurder is dan de fallback wordt afgekeurd.
+- **AI-kostenbewaking en pogingslimiet**: een AI-plan dat meer dan 15 % duurder is dan de fallback wordt afgekeurd en telt mee als poging; na maximaal 3 AI-pogingen schakelt HEMS over op de fallback-planner.
 - **Harde ontladingsgrens**: elke 5 minuten wordt bij SoC ≤ 10 % register 2128 op 10 % gezet.
 - **Reset onder minimum-SoC**: staat de SoC 30 seconden onder `input_number.hems_min_soc`, dan wordt de volledige dispatch gereset en HEMS gepauzeerd op "Uit (AlphaESS Default)"; bij elke verdere daling volgt opnieuw een reset en boven de grens hervat HEMS automatisch de onthouden modus. Dit werkt ook op Hold.
 
@@ -678,6 +682,7 @@ lovelace:
 | 0.3.0 | AlphaESS-integratie en harde ontladingsgrens toegevoegd |
 | 0.4.0 | Uitgebreide README met alle functies |
 | 0.5.0 | Beveiliging onder minimum-SoC: dispatchreset, tijdelijke HEMS-pauze en automatisch herstel |
+| 0.6.0 | Maximaal 3 AI-pogingen met foutfeedback en 10000 tokens, daarna fallback |
 
 ---
 
@@ -695,6 +700,6 @@ lovelace:
 - **Legacy-dispatch heeft voorrang.** Zolang een van de oude AlphaESS force-/dispatchschakelaars aan staat, regelt HEMS niet. De Hold-schakelaars staan na een herstart standaard weer aan (`initial: on`).
 - **Fallback-planner plant geen netontlading.** `discharge_grid` komt alleen voor in een goedgekeurd AI-plan en alleen als netontlading is toegestaan.
 - **Weer en stookmodel zijn afhankelijk van Buienradar en recorder-statistieken.** Zonder weer valt de planner terug op het vaste nacht-/dagprofiel.
-- **AI-plan is afhankelijk van OpenRouter.** Bij een fout, ontbrekende sleutel of ongeldig antwoord schakelt de planner automatisch over op de fallback.
+- **AI-plan is afhankelijk van OpenRouter.** Bij een fout, ontbrekende sleutel of ongeldig antwoord probeert de planner het tot maximaal 3 keer en schakelt daarna automatisch over op de fallback.
 - **De planner is een dagplanning, geen garantie.** De real-time regelaar voert het plan uit binnen de veiligheidsgrenzen en kan afwijken door actuele metingen (bijv. dagbewaking netladen of min/max SoC).
 - **Het AlphaESS-package is oorspronkelijk extern.** De bovenste regels van `packages/integration_alpha_ess.yaml` bevatten de volledige changelog en bronvermelding van de Hillview Lodge-versie.

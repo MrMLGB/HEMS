@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 - 2026-12-31
+Maximaal 3 AI-pogingen voordat de fallback-planner wordt gebruikt, met foutfeedback en hogere tokenlimiet.
+
+- `pyscript/hems_planner.py`: de AI-planning probeert maximaal 3 keer per herberekening. Een OpenRouter-fout, ongeldig JSON-antwoord, afgekeurd plan of een plan dat meer dan 15 % duurder is dan de fallback telt als mislukte poging; het model krijgt de afkeurreden mee voor de volgende poging. Na 3 mislukte pogingen schakelt HEMS over op de fallback-planner. `max_tokens` verhoogd van 8000 naar 10000. Nieuwe sensorattributen `ai_pogingen` en opgetelde `usage` over alle pogingen.
+- `pyscript/modules/hems_lib.py`: constante `AI_MAX_ATTEMPTS = 3`.
+- `README.md`: werking van herhaalde AI-pogingen, `max_tokens` 10000 en `ai_pogingen` beschreven.
+
 ## 0.5.0 - 2026-12-29
 Beveiliging onder de ingestelde minimum-SoC, met tijdelijke HEMS-pauze en automatisch herstel.
 

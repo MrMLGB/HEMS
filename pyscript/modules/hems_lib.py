@@ -103,6 +103,7 @@ HEAT_MIN_DAYS = 7
 TEMP_MIN_HOUR = 7
 TEMP_MAX_HOUR = 15
 AI_MAX_EXTRA_COST_RATIO = 0.15
+AI_MAX_ATTEMPTS = 3
 MODES = ["nom", "charge_grid", "hold", "discharge_grid"]
 
 SYSTEM_PROMPT = (
